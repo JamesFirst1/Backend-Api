@@ -295,6 +295,44 @@ class ChatGPTService:
         )
         
         return response.choices[0].message.content
+    
+    async def text_to_speech(
+        self,
+        text: str,
+        voice: str = "alloy",
+        output_path: str = None
+    ) -> bytes:
+        """
+        Convert text to speech using OpenAI TTS API.
+        
+        Args:
+            text: Text to convert to speech
+            voice: Voice to use (alloy, echo, fable, onyx, nova, shimmer)
+            output_path: Optional path to save audio file
+            
+        Returns:
+            Audio content as bytes
+        """
+        try:
+            response = await self.client.audio.speech.create(
+                model="tts-1",
+                voice=voice,
+                input=text
+            )
+            
+            audio_content = response.content
+            
+            # Save to file if path provided
+            if output_path:
+                import aiofiles
+                async with aiofiles.open(output_path, 'wb') as f:
+                    await f.write(audio_content)
+            
+            return audio_content
+        
+        except Exception as e:
+            print(f"TTS error: {e}")
+            return None
 
 
 # Global ChatGPT service instance

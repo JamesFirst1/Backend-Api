@@ -9,10 +9,12 @@ import uuid
 from datetime import datetime
 from typing import List, Optional, Dict, Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Form, Request
 from fastapi.responses import StreamingResponse
 from bson import ObjectId
 import json
+import aiofiles
+import os
 
 from app.core.database import database
 from app.core.security import get_current_active_user
@@ -42,18 +44,35 @@ router = APIRouter(prefix="/chat", tags=["Chat"])
 
 @router.post("/send", response_model=ChatMessageResponse)
 async def send_chat_message(
-    request: ChatSendRequest,
+    request: Request,
+    text: Optional[str] = Form(None),
+    imageUrl: Optional[str] = Form(None),
+    memoryId: Optional[str] = Form(None),
+    image: Optional[UploadFile] = File(None),
     current_user: dict = Depends(get_current_active_user)
 ):
     """
     Send a message and get AI response.
     Matches API documentation: POST /api/chat/send
     
-    Request body:
-    - **text**: User message text (required)
-    - **imageUrl**: Optional image URL
-    - **memoryId**: Optional memory ID for context
-    - **extra**: Optional extra data
+    Supports both JSON and multipart/form-data:
+    
+    **JSON format** (application/json):
+    ```json
+    {
+      "text": "我想保存一张照片",
+      "imageUrl": "http://...",
+      "memoryId": "xxx"
+    }
+    ```
+    
+    **Form data format** (multipart/form-data) - for uploading image directly:
+    ```
+    text: "这是描述" (optional)
+    imageUrl: "http://..." (optional)
+    memoryId: "xxx" (optional)
+    image: [file] (optional)
+    ```
     
     Response:
     - **msgId**: Unique message ID
@@ -63,11 +82,52 @@ async def send_chat_message(
     - **meta**: Additional metadata
     - **timestamp**: Unix timestamp
     """
+    # Handle JSON requests
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        body = await request.json()
+        text = body.get("text")
+        imageUrl = body.get("imageUrl")
+        memoryId = body.get("memoryId")
+        image = None
+    
     user_id = str(current_user["_id"])
     messages_collection = database.db.messages
     
+    # Handle image file upload if provided
+    final_image_url = imageUrl
+    if image:
+        # Validate file type
+        allowed_extensions = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'}
+        file_ext = os.path.splitext(image.filename)[1].lower()
+        
+        if file_ext not in allowed_extensions:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid file type. Allowed: {', '.join(allowed_extensions)}"
+            )
+        
+        # Generate unique filename
+        timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+        unique_id = uuid.uuid4().hex[:8]
+        filename = f"{timestamp_str}_{unique_id}{file_ext}"
+        
+        # Save file
+        upload_dir = "uploads/images"
+        os.makedirs(upload_dir, exist_ok=True)
+        file_path = os.path.join(upload_dir, filename)
+        
+        async with aiofiles.open(file_path, 'wb') as out_file:
+            content = await image.read()
+            await out_file.write(content)
+        
+        # Generate URL
+        from app.core.config import settings
+        final_image_url = f"http://localhost:{settings.port}/uploads/images/{filename}"
+
     # Get conversation state from session/cache
     conversation_state = await _get_conversation_state(user_id)
+    print(f"[CHAT] Retrieved conversation_state for user {user_id}: {conversation_state}")
     
     # Get user context
     user_context = {
@@ -79,9 +139,9 @@ async def send_chat_message(
     user_message_doc = {
         "user_id": user_id,
         "role": "user",
-        "content": request.text,
-        "image_url": request.imageUrl,
-        "memory_id": request.memoryId,
+        "content": text or "",
+        "image_url": final_image_url,
+        "memory_id": memoryId,
         "created_at": datetime.utcnow(),
         "timestamp": int(time.time()),
         "msg_id": f"user-{uuid.uuid4().hex[:8]}"
@@ -91,14 +151,168 @@ async def send_chat_message(
     # Process message with AI
     response = await conversation_ai_service.process_message(
         user_id=user_id,
-        text=request.text,
-        image_url=request.imageUrl,
-        memory_id=request.memoryId,
+        text=text or "",
+        image_url=final_image_url,
+        memory_id=memoryId,
         user_context=user_context,
         conversation_state=conversation_state
     )
     
+    # Generate TTS audio for AI response
+    audio_url = None
+    try:
+        ai_text = response["content"]
+        if ai_text and len(ai_text.strip()) > 0:
+            # Generate unique filename
+            timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
+            unique_id = uuid.uuid4().hex[:8]
+            filename = f"tts_{timestamp_str}_{unique_id}.mp3"
+            
+            # Save audio file
+            audio_dir = "uploads/audio"
+            os.makedirs(audio_dir, exist_ok=True)
+            audio_path = os.path.join(audio_dir, filename)
+            
+            await chatgpt_service.text_to_speech(
+                text=ai_text,
+                voice="nova",  # 使用nova声音（女声，温柔）
+                output_path=audio_path
+            )
+            
+            # Generate URL
+            from app.core.config import settings
+            audio_url = f"http://localhost:{settings.port}/api/uploads/audio/{filename}"
+            print(f"[TTS] Generated audio: {audio_url}")
+    except Exception as e:
+        print(f"[TTS] Error generating audio: {e}")
+        # Continue even if TTS fails
+    
     # Save AI response to database
+    ai_message_doc = {
+        "user_id": user_id,
+        "role": "assistant",
+        "content": response["content"],
+        "intent": response["intent"],
+        "meta": response.get("meta", {}),
+        "audio_url": audio_url,
+        "created_at": datetime.utcnow(),
+        "timestamp": response["timestamp"],
+        "msg_id": response["msgId"]
+    }
+    await messages_collection.insert_one(ai_message_doc)
+    
+    # Add audio URL to response meta
+    if audio_url:
+        if "meta" not in response:
+            response["meta"] = {}
+        response["meta"]["audioUrl"] = audio_url
+    
+    # Save conversation state if exists
+    if "_state" in response:
+        print(f"[CHAT] Saving conversation_state: {response['_state']}")
+        await _save_conversation_state(user_id, response["_state"])
+        del response["_state"]
+    else:
+        print(f"[CHAT] Clearing conversation_state (no _state in response)")
+        await _save_conversation_state(user_id, {})
+    
+    return ChatMessageResponse(
+        msgId=response["msgId"],
+        sender="ai",
+        intent=response["intent"],
+        content=response["content"],
+        meta=ChatMessageMeta(**response.get("meta", {})),
+        timestamp=response["timestamp"],
+        type=response.get("type", "text")
+    )
+
+
+@router.post("/send-with-file", response_model=ChatMessageResponse)
+async def send_chat_message_with_file(
+    text: Optional[str] = Form(None),
+    memoryId: Optional[str] = Form(None),
+    image: Optional[UploadFile] = File(None),
+    current_user: dict = Depends(get_current_active_user)
+):
+    """
+    Send a message with optional image file attachment.
+    
+    This endpoint combines image upload and chat in one request.
+    Frontend can upload the image file directly without calling /upload/image separately.
+    
+    Form fields:
+    - **text**: User message text (optional)
+    - **memoryId**: Optional memory ID for context
+    - **image**: Image file to upload (optional)
+    
+    Response: Same as /send endpoint
+    """
+    user_id = str(current_user["_id"])
+    image_url = None
+    
+    # Handle image upload if provided
+    if image:
+        # Validate file type
+        allowed_extensions = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'}
+        file_ext = os.path.splitext(image.filename)[1].lower()
+        
+        if file_ext not in allowed_extensions:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Invalid file type. Allowed: {', '.join(allowed_extensions)}"
+            )
+        
+        # Generate unique filename
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        unique_id = uuid.uuid4().hex[:8]
+        filename = f"{timestamp}_{unique_id}{file_ext}"
+        
+        # Save file
+        upload_dir = "uploads/images"
+        os.makedirs(upload_dir, exist_ok=True)
+        file_path = os.path.join(upload_dir, filename)
+        
+        async with aiofiles.open(file_path, 'wb') as out_file:
+            content = await image.read()
+            await out_file.write(content)
+        
+        # Generate URL
+        from app.core.config import settings
+        image_url = f"http://localhost:{settings.port}/uploads/images/{filename}"
+    
+    # Process the chat message
+    messages_collection = database.db.messages
+    conversation_state = await _get_conversation_state(user_id)
+    
+    user_context = {
+        "name": current_user.get("name", "朋友"),
+        "avatar_url": current_user.get("avatar_url")
+    }
+    
+    # Save user message
+    user_message_doc = {
+        "user_id": user_id,
+        "role": "user",
+        "content": text or "",
+        "image_url": image_url,
+        "memory_id": memoryId,
+        "created_at": datetime.utcnow(),
+        "timestamp": int(time.time()),
+        "msg_id": f"user-{uuid.uuid4().hex[:8]}"
+    }
+    await messages_collection.insert_one(user_message_doc)
+    
+    # Process with AI
+    response = await conversation_ai_service.process_message(
+        user_id=user_id,
+        text=text or "",
+        image_url=image_url,
+        memory_id=memoryId,
+        user_context=user_context,
+        conversation_state=conversation_state
+    )
+    
+    # Save AI response
     ai_message_doc = {
         "user_id": user_id,
         "role": "assistant",
@@ -111,7 +325,7 @@ async def send_chat_message(
     }
     await messages_collection.insert_one(ai_message_doc)
     
-    # Save conversation state if exists
+    # Save conversation state
     if "_state" in response:
         await _save_conversation_state(user_id, response["_state"])
         del response["_state"]

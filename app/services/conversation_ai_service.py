@@ -22,22 +22,34 @@ class ConversationAIService:
     
     def __init__(self):
         # Intent detection prompt
-        self.intent_detection_prompt = """你是 Heart Voice 的智能助手。分析用户消息并确定其意图。
+        self.intent_detection_prompt = """你是意图分类器。严格分析用户消息并返回JSON格式的意图。
 
 可能的意图类型:
-- chat: 普通闲聊或问候
-- save_memory: 用户想保存记忆/照片（例如："我想保存一个记忆"，"帮我记录这个"）
-- search_memory: 用户想查找/搜索记忆（例如："找xxx照片"，"搜索xxx"，"show me xxx"，"帮我找xxx"，"有没有xxx的记忆"）
-- delete_memory: 用户想删除记忆/照片（例如："删除xxx"，"去掉这个记忆"）
-- edit_memory: 用户想修改记忆（例如："修改xxx"，"改一下描述"）
-- update_name: 用户想修改名字/昵称
+- save_memory: 用户明确表示想保存/记录记忆或照片
+  触发词: "保存照片", "保存记忆", "记录", "存一下", "想保存", "帮我记录"
+  
+- search_memory: 用户想查找/搜索/回顾已保存的记忆
+  触发词: "找照片", "搜索", "查找", "回顾", "看看", "show me", "帮我找", "有没有xxx的记忆", "想看", "查看"
+  
+- delete_memory: 用户想删除某个记忆
+  触发词: "删除", "去掉", "remove"
+  
+- edit_memory: 用户想修改某个记忆的内容
+  触发词: "修改", "改一下", "edit", "update记忆"
+  
+- update_name: 用户想修改自己的名字或昵称
+  触发词: "改名字", "叫我", "称呼我", "修改昵称"
+  
 - update_avatar: 用户想修改头像
+  触发词: "换头像", "更新头像", "修改头像"
+  
 - update_password: 用户想修改密码
+  触发词: "修改密码", "换密码", "改密码"
+  
+- chat: 其他所有普通对话
 
-请分析以下用户消息，返回JSON格式：
-{"intent": "意图类型", "confidence": 0.0-1.0, "entities": {"相关实体": "值"}}
-
-只返回JSON，不要其他内容。"""
+分析用户消息，返回JSON: {"intent": "意图类型", "confidence": 0.9}
+只返回JSON，不要任何其他内容。"""
 
         # Response generation prompts for different intents
         self.response_prompts = {
@@ -95,6 +107,8 @@ class ConversationAIService:
         # Get or initialize conversation state
         state = conversation_state or {}
         pending_action = state.get("pending_action")
+        print(f"[AI] Process message - state: {state}, pending_action: {pending_action}")
+        print(f"[AI] text: '{text}', image_url: '{image_url}'")
         
         # Handle pending actions first
         if pending_action:
@@ -173,6 +187,9 @@ class ConversationAIService:
                 {"role": "user", "content": context}
             ]
             
+            print(f"\n=== Intent Detection ===")
+            print(f"User message: {text}")
+            
             response = await chatgpt_service.client.chat.completions.create(
                 model=settings.openai_model,
                 messages=messages,
@@ -181,7 +198,13 @@ class ConversationAIService:
             )
             
             import json
-            result = json.loads(response.choices[0].message.content.strip())
+            raw_response = response.choices[0].message.content.strip()
+            print(f"GPT raw response: {raw_response}")
+            
+            result = json.loads(raw_response)
+            print(f"Detected intent: {result.get('intent')}, confidence: {result.get('confidence')}")
+            print(f"======================\n")
+            
             return result
         
         except Exception as e:

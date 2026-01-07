@@ -103,14 +103,40 @@ class MemoryService:
         """
         memories_collection = database.db.memories
         
-        # Search in description and labels
+        # Remove common words and extract meaningful keywords
+        common_words = ['我', '想', '要', '的', '了', '是', '在', '有', '和', '与', '或', '看', '找', '搜索', '查找', '回顾', '帮我', '给我']
+        
+        # Split by common words to extract meaningful parts
+        import re
+        words = re.split(r'[，。！？、\s]+', query)
+        
+        keywords = []
+        for word in words:
+            # Remove common words
+            cleaned = word
+            for common in common_words:
+                cleaned = cleaned.replace(common, '')
+            cleaned = cleaned.strip()
+            if len(cleaned) >= 2:
+                keywords.append(cleaned)
+        
+        # If no keywords extracted, use original query
+        if not keywords:
+            keywords = [query]
+        
+        # Build search conditions
+        or_conditions = []
+        for keyword in keywords:
+            or_conditions.append({"description": {"$regex": keyword, "$options": "i"}})
+            or_conditions.append({"labels": {"$in": [keyword]}})
+            or_conditions.append({"labels": {"$regex": keyword, "$options": "i"}})
+        
         search_filter = {
             "user_id": user_id,
-            "$or": [
-                {"description": {"$regex": query, "$options": "i"}},
-                {"labels": {"$regex": query, "$options": "i"}}
-            ]
+            "$or": or_conditions
         }
+        
+        print(f"[MEMORY SEARCH] Query: '{query}', Keywords: {keywords}, Filter: {search_filter}")
         
         cursor = memories_collection.find(search_filter).sort("created_at", -1).limit(limit)
         
@@ -125,6 +151,7 @@ class MemoryService:
                 "created_at": memory.get("created_at")
             })
         
+        print(f"[MEMORY SEARCH] Found {len(memories)} memories")
         return memories
     
     async def update_memory(

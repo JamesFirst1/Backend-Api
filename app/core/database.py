@@ -26,7 +26,6 @@ class Database:
     async def _create_indexes(self):
         """Create necessary indexes for collections."""
         # Users collection indexes
-        await self.db.users.create_index("email", unique=True)
         await self.db.users.create_index("username", unique=True)
         
         # Messages collection indexes

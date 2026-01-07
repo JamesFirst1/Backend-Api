@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Heart Voice 测试页面</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .auth-section {
+            margin-bottom: 30px;
+            padding: 20px;
+            background: #f9f9f9;
+            border-radius: 5px;
+        }
+        .chat-section {
+            margin-top: 20px;
+        }
+        .message {
+            margin: 15px 0;
+            padding: 15px;
+            border-radius: 8px;
+        }
+        .user-message {
+            background: #e3f2fd;
+            text-align: right;
+        }
+        .ai-message {
+            background: #f1f8e9;
+        }
+        .intent {
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+        input, button, textarea {
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        input[type="file"] {
+            padding: 5px;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            padding: 12px 25px;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #45a049;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        .input-group input {
+            flex: 1;
+        }
+        #imagePreview {
+            max-width: 200px;
+            max-height: 200px;
+            margin: 10px 0;
+            display: none;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+        }
+        .recording-btn {
+            background: #f44336;
+            position: relative;
+        }
+        .recording-btn:hover {
+            background: #da190b;
+        }
+        .recording-btn.active {
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .voice-status {
+            font-size: 12px;
+            color: #666;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Heart Voice 测试页面</h1>
+        
+        <!-- 登录区域 -->
+        <div class="auth-section">
+            <h3>1. 登录</h3>
+            <input type="text" id="username" placeholder="用户名" value="string123">
+            <input type="password" id="password" placeholder="密码" value="newpass123">
+            <button onclick="login()">登录</button>
+            <div id="authStatus"></div>
+        </div>
+
+        <!-- 聊天区域 -->
+        <div class="chat-section">
+            <h3>2. 对话测试</h3>
+            <div id="chatMessages"></div>
+            
+            <div style="margin-top: 20px;">
+                <textarea id="messageInput" placeholder="输入消息..." style="width: 100%; min-height: 60px;"></textarea>
+                <input type="file" id="imageInput" accept="image/*" onchange="previewImage()" style="display: none;">
+                <img id="imagePreview" />
+                <div class="voice-status" id="voiceStatus"></div>
+                <div class="input-group">
+                    <button onclick="sendMessage()">发送消息</button>
+                    <button onclick="document.getElementById('imageInput').click()">选择图片</button>
+                    <button id="recordBtn" onclick="toggleRecording()" class="recording-btn">🎤 录音</button>
+                    <button onclick="testSaveMemory()">测试：保存照片</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let token = '';
+        const API_BASE = 'http://localhost:8000';
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let isRecording = false;
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({username, password})
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    token = data.token;
+                    showStatus('authStatus', '✅ 登录成功！', 'success');
+                } else {
+                    showStatus('authStatus', '❌ 登录失败', 'error');
+                }
+            } catch (error) {
+                showStatus('authStatus', '❌ 错误: ' + error.message, 'error');
+            }
+        }
+
+        async function sendMessage() {
+            if (!token) {
+                alert('请先登录！');
+                return;
+            }
+
+            const text = document.getElementById('messageInput').value;
+            const imageFile = document.getElementById('imageInput').files[0];
+
+            if (!text && !imageFile) {
+                alert('请输入消息或选择图片！');
+                return;
+            }
+
+            try {
+                let imageUrl = null;
+
+                // 显示用户消息（不显示intent）
+                if (text) {
+                    addMessage('user', text, null);
+                }
+
+                // 如果有图片，先上传
+                if (imageFile) {
+                    const formData = new FormData();
+                    formData.append('file', imageFile);
+                    
+                    const uploadRes = await fetch(`${API_BASE}/api/v1/upload/image`, {
+                        method: 'POST',
+                        headers: {'Authorization': `Bearer ${token}`},
+                        body: formData
+                    });
+                    
+                    const uploadData = await uploadRes.json();
+                    imageUrl = uploadData.url;
+                    
+                    if (!text) {
+                        addMessage('user', '(图片)', null, {imageUrl: imageUrl});
+                    }
+                }
+
+                // 发送聊天消息
+                const chatBody = {};
+                if (text) chatBody.text = text;
+                if (imageUrl) chatBody.imageUrl = imageUrl;
+
+                const chatRes = await fetch(`${API_BASE}/api/v1/chat/send`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(chatBody)
+                });
+
+                const chatData = await chatRes.json();
+                addMessage('ai', chatData.content, chatData.intent, chatData.meta);
+
+                // 清空输入
+                document.getElementById('messageInput').value = '';
+                document.getElementById('imageInput').value = '';
+                document.getElementById('imagePreview').style.display = 'none';
+
+            } catch (error) {
+                alert('错误: ' + error.message);
+            }
+        }
+
+        async function testSaveMemory() {
+            if (!token) {
+                alert('请先登录！');
+                return;
+            }
+
+            // 步骤1: 说要保存照片
+            document.getElementById('messageInput').value = '我想保存一张照片';
+            await sendMessage();
+
+            setTimeout(() => {
+                alert('请选择一张图片，然后点击"发送消息"');
+            }, 1000);
+        }
+
+        function previewImage() {
+            const file = document.getElementById('imageInput').files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const preview = document.getElementById('imagePreview');
+                    preview.src = e.target.result;
+                    preview.style.display = 'block';
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function addMessage(sender, content, intent, meta) {
+            const messagesDiv = document.getElementById('chatMessages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}-message`;
+            
+            let html = '';
+            if (intent) {
+                html += `<div class="intent">Intent: ${intent}</div>`;
+            }
+            html += `<div>${content}</div>`;
+            
+            if (meta && meta.imageUrl) {
+                html += `<div style="margin-top: 10px;"><img src="${meta.imageUrl}" style="max-width: 200px; border-radius: 5px;"></div>`;
+            }
+            if (meta && meta.labels) {
+                html += `<div style="margin-top: 5px; font-size: 12px;">标签: ${meta.labels.join(', ')}</div>`;
+            }
+            
+            messageDiv.innerHTML = html;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+            
+            // 如果是AI消息且有音频，自动播放
+            if (sender === 'ai' && meta && meta.audioUrl) {
+                playAudio(meta.audioUrl);
+            }
+        }
+        
+        function playAudio(audioUrl) {
+            try {
+                const audio = new Audio(audioUrl);
+                audio.play().catch(err => {
+                    console.error('音频播放失败:', err);
+                    // 某些浏览器需要用户交互才能播放音频
+                });
+            } catch (error) {
+                console.error('创建音频失败:', error);
+            }
+        }
+
+        function showStatus(elementId, message, type) {
+            const statusDiv = document.getElementById(elementId);
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+        }
+
+        async function toggleRecording() {
+            if (!token) {
+                alert('请先登录！');
+                return;
+            }
+
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    audioChunks.push(event.data);
+                };
+                
+                mediaRecorder.onstop = async () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    await uploadAndTranscribeAudio(audioBlob);
+                    
+                    // 停止所有音频轨道
+                    stream.getTracks().forEach(track => track.stop());
+                };
+                
+                mediaRecorder.start();
+                isRecording = true;
+                
+                const recordBtn = document.getElementById('recordBtn');
+                recordBtn.textContent = '⏹️ 停止录音';
+                recordBtn.classList.add('active');
+                
+                document.getElementById('voiceStatus').textContent = '🔴 正在录音...';
+                document.getElementById('voiceStatus').style.color = '#f44336';
+                
+            } catch (error) {
+                alert('无法访问麦克风: ' + error.message);
+                console.error('录音错误:', error);
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && isRecording) {
+                mediaRecorder.stop();
+                isRecording = false;
+                
+                const recordBtn = document.getElementById('recordBtn');
+                recordBtn.textContent = '🎤 录音';
+                recordBtn.classList.remove('active');
+                
+                document.getElementById('voiceStatus').textContent = '⏳ 正在转换语音...';
+                document.getElementById('voiceStatus').style.color = '#ff9800';
+            }
+        }
+
+        async function uploadAndTranscribeAudio(audioBlob) {
+            try {
+                const formData = new FormData();
+                formData.append('file', audioBlob, 'recording.webm');
+                formData.append('language', 'zh');
+                
+                const response = await fetch(`${API_BASE}/api/v1/upload/audio`, {
+                    method: 'POST',
+                    headers: {'Authorization': `Bearer ${token}`},
+                    body: formData
+                });
+                
+                const data = await response.json();
+                
+                if (data.success && data.text) {
+                    document.getElementById('messageInput').value = data.text;
+                    document.getElementById('voiceStatus').textContent = '✅ 语音转换成功: "' + data.text + '"';
+                    document.getElementById('voiceStatus').style.color = '#4CAF50';
+                    
+                    // 3秒后清除状态
+                    setTimeout(() => {
+                        document.getElementById('voiceStatus').textContent = '';
+                    }, 3000);
+                } else {
+                    document.getElementById('voiceStatus').textContent = '❌ 语音转换失败';
+                    document.getElementById('voiceStatus').style.color = '#f44336';
+                }
+            } catch (error) {
+                document.getElementById('voiceStatus').textContent = '❌ 上传失败: ' + error.message;
+                document.getElementById('voiceStatus').style.color = '#f44336';
+                console.error('上传错误:', error);
+            }
+        }
+
+        // 允许按回车发送
+        document.getElementById('messageInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+    </script>
+</body>
+</html>

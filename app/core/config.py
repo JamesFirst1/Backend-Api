@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     
     # Server Configuration
     debug: bool = True
+    port: int = 8000
     cors_origins: List[str] = ["http://localhost:3000", "http://localhost:5173"]
     
     # Application Info

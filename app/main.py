@@ -6,8 +6,10 @@ Main application entry point.
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 import time
+import os
 
 from app.core.config import settings
 from app.core.database import database
@@ -95,6 +97,12 @@ async def global_exception_handler(request: Request, exc: Exception):
 # Include API routes
 app.include_router(api_router)
 
+# Mount static files for uploads
+uploads_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
+os.makedirs(uploads_dir, exist_ok=True)
+os.makedirs(os.path.join(uploads_dir, "images"), exist_ok=True)
+app.mount("/api/uploads", StaticFiles(directory=uploads_dir), name="uploads")
+
 
 # Root endpoint
 @app.get("/", tags=["Root"])
@@ -108,6 +116,21 @@ async def root():
         "docs": "/docs",
         "health": "/api/v1/health"
     }
+
+
+# Test UI endpoint
+@app.get("/test", tags=["Test"])
+async def test_ui():
+    """
+    Serve the test UI HTML page.
+    """
+    test_ui_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "test_ui.html")
+    if os.path.exists(test_ui_path):
+        return FileResponse(test_ui_path)
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "Test UI file not found"}
+    )
 
 
 if __name__ == "__main__":

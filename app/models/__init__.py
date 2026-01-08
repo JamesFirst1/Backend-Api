@@ -33,7 +33,6 @@ from app.models.schemas import (
     ChatSendRequest,
     ChatMessageMeta,
     ChatMessageResponse,
-    ChatHistoryData,
     ChatHistoryResponse,
     # Memory models
     MemoryBase,
@@ -83,7 +82,6 @@ __all__ = [
     "ChatSendRequest",
     "ChatMessageMeta",
     "ChatMessageResponse",
-    "ChatHistoryData",
     "ChatHistoryResponse",
     "MemoryBase",
     "MemoryCreate",

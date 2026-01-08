@@ -1,4 +1,4 @@
-from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase, AsyncIOMotorGridFSBucket
 from typing import Optional
 from app.core.config import settings
 
@@ -7,11 +7,13 @@ class Database:
     
     client: Optional[AsyncIOMotorClient] = None
     db: Optional[AsyncIOMotorDatabase] = None
+    fs: Optional[AsyncIOMotorGridFSBucket] = None  # GridFS for file storage
     
     async def connect(self):
         """Establish connection to MongoDB."""
         self.client = AsyncIOMotorClient(settings.mongodb_url)
         self.db = self.client[settings.mongodb_database]
+        self.fs = AsyncIOMotorGridFSBucket(self.db)  # Initialize GridFS
         
         # Create indexes
         await self._create_indexes()

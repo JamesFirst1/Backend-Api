@@ -24,8 +24,6 @@ from app.models import (
     ChatSendRequest,
     ChatMessageResponse,
     ChatMessageMeta,
-    ChatHistoryResponse,
-    ChatHistoryData,
     IntentType,
     # Legacy models for backward compatibility
     ChatRequest,
@@ -47,6 +45,7 @@ async def send_chat_message(
     request: Request,
     text: Optional[str] = Form(None),
     imageUrl: Optional[str] = Form(None),
+    audioUrl: Optional[str] = Form(None),  # User's audio URL
     memoryId: Optional[str] = Form(None),
     image: Optional[UploadFile] = File(None),
     current_user: dict = Depends(get_current_active_user)
@@ -88,8 +87,12 @@ async def send_chat_message(
         body = await request.json()
         text = body.get("text")
         imageUrl = body.get("imageUrl")
+        audioUrl = body.get("audioUrl")  # User's audio URL
         memoryId = body.get("memoryId")
         image = None
+        print(f"[CHAT DEBUG] Received JSON - text: '{text}', imageUrl: '{imageUrl}', audioUrl: '{audioUrl}', memoryId: '{memoryId}'")
+    else:
+        print(f"[CHAT DEBUG] Received Form - text: '{text}', imageUrl: '{imageUrl}', audioUrl: '{audioUrl}', memoryId: '{memoryId}'")
     
     user_id = str(current_user["_id"])
     messages_collection = database.db.messages
@@ -141,6 +144,7 @@ async def send_chat_message(
         "role": "user",
         "content": text or "",
         "image_url": final_image_url,
+        "audio_url": audioUrl,  # Save user's audio URL
         "memory_id": memoryId,
         "created_at": datetime.utcnow(),
         "timestamp": int(time.time()),
@@ -163,28 +167,47 @@ async def send_chat_message(
     try:
         ai_text = response["content"]
         if ai_text and len(ai_text.strip()) > 0:
-            # Generate unique filename
+            # Generate TTS audio to bytes
             timestamp_str = datetime.now().strftime("%Y%m%d_%H%M%S")
             unique_id = uuid.uuid4().hex[:8]
             filename = f"tts_{timestamp_str}_{unique_id}.mp3"
             
-            # Save audio file
-            audio_dir = "uploads/audio"
-            os.makedirs(audio_dir, exist_ok=True)
-            audio_path = os.path.join(audio_dir, filename)
-            
+            # Generate audio to temp file
+            temp_audio_path = f"temp_{unique_id}.mp3"
             await chatgpt_service.text_to_speech(
                 text=ai_text,
-                voice="nova",  # 使用nova声音（女声，温柔）
-                output_path=audio_path
+                voice="shimmer",  # British female voice, warm and empathetic
+                output_path=temp_audio_path
             )
             
-            # Generate URL
-            from app.core.config import settings
-            audio_url = f"http://localhost:{settings.port}/api/uploads/audio/{filename}"
-            print(f"[TTS] Generated audio: {audio_url}")
+            # Read audio file
+            async with aiofiles.open(temp_audio_path, 'rb') as f:
+                audio_content = await f.read()
+            
+            # Delete temp file
+            os.remove(temp_audio_path)
+            
+            # Store in GridFS
+            print(f"[TTS] Storing audio in GridFS: {filename}")
+            file_id = await database.fs.upload_from_stream(
+                filename,
+                audio_content,
+                metadata={
+                    "content_type": "audio/mpeg",
+                    "user_id": user_id,
+                    "created_at": datetime.utcnow(),
+                    "type": "tts"
+                }
+            )
+            
+            # Generate URL - use request base URL to support ngrok/proxy
+            base_url = str(request.base_url).rstrip('/')
+            audio_url = f"{base_url}/api/v1/upload/audio/{file_id}"
+            print(f"[TTS] Stored in GridFS with ID: {file_id}, URL: {audio_url}")
     except Exception as e:
         print(f"[TTS] Error generating audio: {e}")
+        import traceback
+        print(f"[TTS] Traceback: {traceback.format_exc()}")
         # Continue even if TTS fails
     
     # Save AI response to database
@@ -294,8 +317,7 @@ async def send_chat_message_with_file(
         "user_id": user_id,
         "role": "user",
         "content": text or "",
-        "image_url": image_url,
-        "memory_id": memoryId,
+        "image_url": image_url,        "audio_url": audioUrl,  # Save user's audio URL        "memory_id": memoryId,
         "created_at": datetime.utcnow(),
         "timestamp": int(time.time()),
         "msg_id": f"user-{uuid.uuid4().hex[:8]}"
@@ -343,7 +365,7 @@ async def send_chat_message_with_file(
     )
 
 
-@router.get("/history", response_model=ChatHistoryResponse)
+@router.get("/history", response_model=List[ChatMessageResponse])
 async def get_chat_history(
     limit: int = 50,
     offset: int = 0,
@@ -363,22 +385,27 @@ async def get_chat_history(
     messages = []
     async for msg in cursor:
         sender = "ai" if msg.get("role") == "assistant" else "user"
+        
+        # Build meta with audioUrl if exists
+        meta_dict = msg.get("meta", {})
+        if msg.get("audio_url"):
+            meta_dict["audioUrl"] = msg["audio_url"]
+        if msg.get("image_url"):
+            meta_dict["imageUrl"] = msg["image_url"]
+        
         messages.append(ChatMessageResponse(
             msgId=msg.get("msg_id", str(msg["_id"])),
             sender=sender,
             intent=msg.get("intent", "chat"),
             content=msg.get("content", ""),
-            meta=ChatMessageMeta(**msg.get("meta", {})),
+            meta=ChatMessageMeta(**meta_dict),
             timestamp=msg.get("timestamp", int(msg["created_at"].timestamp())),
             type="text"
         ))
     
     messages.reverse()
     
-    return ChatHistoryResponse(
-        status="success",
-        data=ChatHistoryData(messages=messages)
-    )
+    return messages
 
 
 @router.delete("/history")

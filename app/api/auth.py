@@ -29,7 +29,7 @@ from app.models import (
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_200_OK)
 async def register(user_data: UserCreate):
     """
     Register a new user.

@@ -261,6 +261,7 @@ class ChatMessageMeta(BaseModel):
     currentName: Optional[str] = None
     newName: Optional[str] = None
     avatarUrl: Optional[str] = None
+    audioUrl: Optional[str] = None
     needImage: Optional[bool] = None
     options: Optional[List[str]] = None
     fields: Optional[List[str]] = None
@@ -287,15 +288,9 @@ class ChatMessageResponse(BaseModel):
     type: Optional[str] = Field("text", description="Message type")
 
 
-class ChatHistoryData(BaseModel):
-    """Data wrapper for chat history."""
-    messages: List[ChatMessageResponse] = []
-
-
 class ChatHistoryResponse(BaseModel):
     """Chat history response - matches API doc."""
-    status: str = "success"
-    data: ChatHistoryData
+    messages: List[ChatMessageResponse] = []
 
 
 # ==================== Memory Models ====================
@@ -354,6 +349,7 @@ class SpeechToTextResponse(BaseModel):
     success: bool = True
     text: str
     language: Optional[str] = None
+    audioUrl: Optional[str] = None  # User's audio file URL
 
 
 # ==================== Legacy Chat Models (backward compatibility) ====================

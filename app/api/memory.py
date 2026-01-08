@@ -21,7 +21,7 @@ from app.models import (
 router = APIRouter(prefix="/memory", tags=["Memory"])
 
 
-@router.post("/", response_model=MemoryResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=MemoryResponse, status_code=status.HTTP_200_OK)
 async def create_memory(
     memory_data: MemoryCreate,
     current_user: dict = Depends(get_current_active_user)

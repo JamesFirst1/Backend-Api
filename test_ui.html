@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Heart Voice 测试页面</title>
+    <title>Heart Voice Test Page</title>
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -123,32 +123,32 @@
 </head>
 <body>
     <div class="container">
-        <h1>🎤 Heart Voice 测试页面</h1>
+        <h1>🎤 Heart Voice Test Page</h1>
         
-        <!-- 登录区域 -->
+        <!-- Login Section -->
         <div class="auth-section">
-            <h3>1. 登录</h3>
-            <input type="text" id="username" placeholder="用户名" value="string123">
-            <input type="password" id="password" placeholder="密码" value="newpass123">
-            <button onclick="login()">登录</button>
+            <h3>1. Login</h3>
+            <input type="text" id="username" placeholder="Username" value="string123">
+            <input type="password" id="password" placeholder="Password" value="newpass123">
+            <button onclick="login()">Login</button>
             <div id="authStatus"></div>
         </div>
 
-        <!-- 聊天区域 -->
+        <!-- Chat Section -->
         <div class="chat-section">
-            <h3>2. 对话测试</h3>
+            <h3>2. Conversation Test</h3>
             <div id="chatMessages"></div>
             
             <div style="margin-top: 20px;">
-                <textarea id="messageInput" placeholder="输入消息..." style="width: 100%; min-height: 60px;"></textarea>
+                <textarea id="messageInput" placeholder="Enter message..." style="width: 100%; min-height: 60px;"></textarea>
                 <input type="file" id="imageInput" accept="image/*" onchange="previewImage()" style="display: none;">
                 <img id="imagePreview" />
                 <div class="voice-status" id="voiceStatus"></div>
                 <div class="input-group">
-                    <button onclick="sendMessage()">发送消息</button>
-                    <button onclick="document.getElementById('imageInput').click()">选择图片</button>
-                    <button id="recordBtn" onclick="toggleRecording()" class="recording-btn">🎤 录音</button>
-                    <button onclick="testSaveMemory()">测试：保存照片</button>
+                    <button onclick="sendMessage()">Send Message</button>
+                    <button onclick="document.getElementById('imageInput').click()">Select Image</button>
+                    <button id="recordBtn" onclick="toggleRecording()" class="recording-btn">🎤 Record</button>
+                    <button onclick="testSaveMemory()">Test: Save Photo</button>
                 </div>
             </div>
         </div>
@@ -160,6 +160,21 @@
         let mediaRecorder = null;
         let audioChunks = [];
         let isRecording = false;
+        let userAudioUrl = null;  // Store user's audio URL
+
+        // Helper function to get headers with ngrok bypass
+        function getHeaders(includeAuth = false, contentType = null) {
+            const headers = {
+                'ngrok-skip-browser-warning': 'true'  // Skip ngrok warning page
+            };
+            if (includeAuth && token) {
+                headers['Authorization'] = `Bearer ${token}`;
+            }
+            if (contentType) {
+                headers['Content-Type'] = contentType;
+            }
+            return headers;
+        }
 
         async function login() {
             const username = document.getElementById('username').value;
@@ -168,26 +183,27 @@
             try {
                 const response = await fetch(`${API_BASE}/api/v1/auth/login`, {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: getHeaders(false, 'application/json'),
                     body: JSON.stringify({username, password})
                 });
                 
-                const data = await response.json();
+                const result = await response.json();
+                const data = result.data || result;
                 
                 if (data.success) {
                     token = data.token;
-                    showStatus('authStatus', '✅ 登录成功！', 'success');
+                    showStatus('authStatus', '✅ Login successful!', 'success');
                 } else {
-                    showStatus('authStatus', '❌ 登录失败', 'error');
+                    showStatus('authStatus', '❌ Login failed', 'error');
                 }
             } catch (error) {
-                showStatus('authStatus', '❌ 错误: ' + error.message, 'error');
+                showStatus('authStatus', '❌ Error: ' + error.message, 'error');
             }
         }
 
         async function sendMessage() {
             if (!token) {
-                alert('请先登录！');
+                alert('Please login first!');
                 return;
             }
 
@@ -195,7 +211,7 @@
             const imageFile = document.getElementById('imageInput').files[0];
 
             if (!text && !imageFile) {
-                alert('请输入消息或选择图片！');
+                alert('Please enter a message or select an image!');
                 return;
             }
 
@@ -214,15 +230,16 @@
                     
                     const uploadRes = await fetch(`${API_BASE}/api/v1/upload/image`, {
                         method: 'POST',
-                        headers: {'Authorization': `Bearer ${token}`},
+                        headers: getHeaders(true),
                         body: formData
                     });
                     
-                    const uploadData = await uploadRes.json();
+                    const uploadResult = await uploadRes.json();
+                    const uploadData = uploadResult.data || uploadResult;
                     imageUrl = uploadData.url;
                     
                     if (!text) {
-                        addMessage('user', '(图片)', null, {imageUrl: imageUrl});
+                        addMessage('user', '(Image)', null, {imageUrl: imageUrl});
                     }
                 }
 
@@ -230,41 +247,44 @@
                 const chatBody = {};
                 if (text) chatBody.text = text;
                 if (imageUrl) chatBody.imageUrl = imageUrl;
+                if (userAudioUrl) {
+                    chatBody.audioUrl = userAudioUrl;
+                    console.log('[Voice] Sending with user audio:', userAudioUrl);
+                }
 
                 const chatRes = await fetch(`${API_BASE}/api/v1/chat/send`, {
                     method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    },
+                    headers: getHeaders(true, 'application/json'),
                     body: JSON.stringify(chatBody)
                 });
 
-                const chatData = await chatRes.json();
+                const chatResult = await chatRes.json();
+                const chatData = chatResult.data || chatResult;
                 addMessage('ai', chatData.content, chatData.intent, chatData.meta);
 
                 // 清空输入
                 document.getElementById('messageInput').value = '';
                 document.getElementById('imageInput').value = '';
                 document.getElementById('imagePreview').style.display = 'none';
+                userAudioUrl = null;  // Clear audio URL after sending
 
             } catch (error) {
-                alert('错误: ' + error.message);
+                alert('Error: ' + error.message);
             }
         }
 
         async function testSaveMemory() {
             if (!token) {
-                alert('请先登录！');
+                alert('Please login first!');
                 return;
             }
 
-            // 步骤1: 说要保存照片
-            document.getElementById('messageInput').value = '我想保存一张照片';
+            // Step 1: Say you want to save a photo
+            document.getElementById('messageInput').value = 'I want to save a photo';
             await sendMessage();
 
             setTimeout(() => {
-                alert('请选择一张图片，然后点击"发送消息"');
+                alert('Please select an image, then click "Send Message"');
             }, 1000);
         }
 
@@ -296,7 +316,7 @@
                 html += `<div style="margin-top: 10px;"><img src="${meta.imageUrl}" style="max-width: 200px; border-radius: 5px;"></div>`;
             }
             if (meta && meta.labels) {
-                html += `<div style="margin-top: 5px; font-size: 12px;">标签: ${meta.labels.join(', ')}</div>`;
+                html += `<div style="margin-top: 5px; font-size: 12px;">Tags: ${meta.labels.join(', ')}</div>`;
             }
             
             messageDiv.innerHTML = html;
@@ -309,15 +329,34 @@
             }
         }
         
-        function playAudio(audioUrl) {
+        async function playAudio(audioUrl) {
             try {
-                const audio = new Audio(audioUrl);
-                audio.play().catch(err => {
-                    console.error('音频播放失败:', err);
-                    // 某些浏览器需要用户交互才能播放音频
+                // Fetch audio with ngrok header to bypass warning page
+                const response = await fetch(audioUrl, {
+                    headers: getHeaders(true)
                 });
+                
+                if (!response.ok) {
+                    console.error('Failed to fetch audio:', response.status);
+                    return;
+                }
+                
+                // Create blob URL from response
+                const audioBlob = await response.blob();
+                const blobUrl = URL.createObjectURL(audioBlob);
+                
+                // Play audio from blob URL
+                const audio = new Audio(blobUrl);
+                audio.play().catch(err => {
+                    console.error('Audio playback failed:', err);
+                });
+                
+                // Clean up blob URL after playing
+                audio.onended = () => {
+                    URL.revokeObjectURL(blobUrl);
+                };
             } catch (error) {
-                console.error('创建音频失败:', error);
+                console.error('Failed to play audio:', error);
             }
         }
 
@@ -329,7 +368,7 @@
 
         async function toggleRecording() {
             if (!token) {
-                alert('请先登录！');
+                alert('Please login first!');
                 return;
             }
 
@@ -363,15 +402,15 @@
                 isRecording = true;
                 
                 const recordBtn = document.getElementById('recordBtn');
-                recordBtn.textContent = '⏹️ 停止录音';
+                recordBtn.textContent = '⏹️ Stop Recording';
                 recordBtn.classList.add('active');
                 
-                document.getElementById('voiceStatus').textContent = '🔴 正在录音...';
+                document.getElementById('voiceStatus').textContent = '🔴 Recording...';
                 document.getElementById('voiceStatus').style.color = '#f44336';
                 
             } catch (error) {
-                alert('无法访问麦克风: ' + error.message);
-                console.error('录音错误:', error);
+                alert('Cannot access microphone: ' + error.message);
+                console.error('Recording error:', error);
             }
         }
 
@@ -381,10 +420,10 @@
                 isRecording = false;
                 
                 const recordBtn = document.getElementById('recordBtn');
-                recordBtn.textContent = '🎤 录音';
+                recordBtn.textContent = '🎤 Record';
                 recordBtn.classList.remove('active');
                 
-                document.getElementById('voiceStatus').textContent = '⏳ 正在转换语音...';
+                document.getElementById('voiceStatus').textContent = '⏳ Converting audio...';
                 document.getElementById('voiceStatus').style.color = '#ff9800';
             }
         }
@@ -397,33 +436,38 @@
                 
                 const response = await fetch(`${API_BASE}/api/v1/upload/audio`, {
                     method: 'POST',
-                    headers: {'Authorization': `Bearer ${token}`},
+                    headers: getHeaders(true),
                     body: formData
                 });
                 
-                const data = await response.json();
+                const result = await response.json();
+                const data = result.data || result;
                 
                 if (data.success && data.text) {
+                    // Save user's audio URL
+                    userAudioUrl = data.audioUrl;
+                    console.log('[Voice] User audio saved:', userAudioUrl);
+                    
                     document.getElementById('messageInput').value = data.text;
-                    document.getElementById('voiceStatus').textContent = '✅ 语音转换成功: "' + data.text + '"';
+                    document.getElementById('voiceStatus').textContent = '✅ Audio converted successfully: "' + data.text + '"';
                     document.getElementById('voiceStatus').style.color = '#4CAF50';
                     
-                    // 3秒后清除状态
+                    // Clear status after 3 seconds
                     setTimeout(() => {
                         document.getElementById('voiceStatus').textContent = '';
                     }, 3000);
                 } else {
-                    document.getElementById('voiceStatus').textContent = '❌ 语音转换失败';
+                    document.getElementById('voiceStatus').textContent = '❌ Audio conversion failed';
                     document.getElementById('voiceStatus').style.color = '#f44336';
                 }
             } catch (error) {
-                document.getElementById('voiceStatus').textContent = '❌ 上传失败: ' + error.message;
+                document.getElementById('voiceStatus').textContent = '❌ Upload failed: ' + error.message;
                 document.getElementById('voiceStatus').style.color = '#f44336';
-                console.error('上传错误:', error);
+                console.error('Upload error:', error);
             }
         }
 
-        // 允许按回车发送
+        // Allow Enter key to send
         document.getElementById('messageInput').addEventListener('keypress', function(e) {
             if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();

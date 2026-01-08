@@ -19,7 +19,7 @@ class Settings(BaseSettings):
     # JWT Configuration
     jwt_secret_key: str = "your_super_secret_jwt_key_change_in_production"
     jwt_algorithm: str = "HS256"
-    access_token_expire_minutes: int = 30
+    access_token_expire_minutes: int = 1440  # 24 hours
     
     # RAG Configuration
     chroma_persist_directory: str = "./chroma_db"
@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # Server Configuration
     debug: bool = True
     port: int = 8000
-    cors_origins: List[str] = ["http://localhost:3000", "http://localhost:5173"]
+    cors_origins: List[str] = ["*"]  # Allow all origins for development
     
     # Application Info
     app_name: str = "Heart Voice API"

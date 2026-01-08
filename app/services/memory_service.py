@@ -104,23 +104,34 @@ class MemoryService:
         memories_collection = database.db.memories
         
         # Remove common words and extract meaningful keywords
-        common_words = ['我', '想', '要', '的', '了', '是', '在', '有', '和', '与', '或', '看', '找', '搜索', '查找', '回顾', '帮我', '给我']
+        common_words = ['我', '想', '要', '的', '了', '是', '在', '有', '和', '与', '或', '看', '找', '搜索', '查找', '回顾', '帮我', '给我', '删除', '记忆', '照片']
         
-        # Split by common words to extract meaningful parts
-        import re
-        words = re.split(r'[，。！？、\s]+', query)
-        
+        # Remove common words from query
         keywords = []
-        for word in words:
-            # Remove common words
-            cleaned = word
-            for common in common_words:
-                cleaned = cleaned.replace(common, '')
-            cleaned = cleaned.strip()
-            if len(cleaned) >= 2:
-                keywords.append(cleaned)
+        temp_query = query
+        for common in common_words:
+            temp_query = temp_query.replace(common, ' ')
         
-        # If no keywords extracted, use original query
+        # Split and clean
+        parts = temp_query.split()
+        for part in parts:
+            part = part.strip()
+            if len(part) >= 2:
+                keywords.append(part)
+        
+        # If no keywords extracted, try to find any 2+ char substring
+        if not keywords:
+            import re
+            # Extract all Chinese character sequences
+            chinese_parts = re.findall(r'[\u4e00-\u9fff]{2,}', query)
+            for part in chinese_parts:
+                # Remove common words
+                for common in common_words:
+                    part = part.replace(common, '')
+                if len(part) >= 2:
+                    keywords.append(part)
+        
+        # If still no keywords, use original query
         if not keywords:
             keywords = [query]
         
@@ -270,7 +281,7 @@ class MemoryService:
             messages = [
                 {
                     "role": "system",
-                    "content": "从以下记忆描述中提取3-5个关键词标签，用于搜索和分类。只返回标签，用逗号分隔，不要其他内容。标签应该简短（1-3个词）。"
+                    "content": "Extract 3-5 keyword tags from the following memory description for search and categorization. Return only the tags, separated by commas, with no other content. Tags should be brief (1-3 words) and in English."
                 },
                 {
                     "role": "user",

@@ -63,21 +63,81 @@ app = FastAPI(
 # Configure CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.cors_origins,
+    allow_origins=["*"],  # Allow all origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["*"],
+    max_age=3600,
 )
 
 
-# Request timing middleware
+# Request timing and response wrapping middleware
 @app.middleware("http")
 async def add_process_time_header(request: Request, call_next):
-    """Add processing time to response headers."""
+    """Add processing time to response headers and wrap response."""
     start_time = time.time()
     response = await call_next(request)
     process_time = time.time() - start_time
     response.headers["X-Process-Time"] = str(process_time)
+    
+    # Skip wrapping for specific paths
+    skip_paths = ["/docs", "/redoc", "/openapi.json", "/test", "/api/uploads", "/favicon.ico"]
+    if any(request.url.path.startswith(path) for path in skip_paths):
+        return response
+    
+    # Wrap JSON responses
+    if response.headers.get("content-type") == "application/json":
+        import json
+        from starlette.responses import Response
+        
+        # Read original response body
+        body = b""
+        async for chunk in response.body_iterator:
+            body += chunk
+        
+        try:
+            original_data = json.loads(body.decode())
+            
+            # Determine message based on status code
+            msg = "success"
+            if response.status_code >= 400:
+                # Extract error message from response
+                if isinstance(original_data, dict):
+                    msg = original_data.get("detail") or original_data.get("message") or "Error"
+                else:
+                    msg = "Error"
+            elif response.status_code >= 200 and response.status_code < 300:
+                msg = "success"
+            
+            # Wrap in standard format
+            wrapped_data = {
+                "code": response.status_code,
+                "msg": msg,
+                "data": original_data,
+                "timestamp": int(time.time())
+            }
+            
+            new_body = json.dumps(wrapped_data).encode()
+            
+            # Create new response with updated headers
+            headers = dict(response.headers)
+            headers["content-length"] = str(len(new_body))
+            
+            return Response(
+                content=new_body,
+                status_code=response.status_code,
+                headers=headers,
+                media_type="application/json"
+            )
+        except:
+            # If parsing fails, return original response
+            return Response(
+                content=body,
+                status_code=response.status_code,
+                headers=dict(response.headers)
+            )
+    
     return response
 
 
@@ -85,11 +145,17 @@ async def add_process_time_header(request: Request, call_next):
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     """Handle uncaught exceptions."""
+    error_msg = str(exc) if settings.debug else "An unexpected error occurred"
     return JSONResponse(
         status_code=500,
         content={
-            "detail": "Internal server error",
-            "message": str(exc) if settings.debug else "An unexpected error occurred"
+            "code": 500,
+            "msg": error_msg,
+            "data": {
+                "detail": "Internal server error",
+                "message": error_msg
+            },
+            "timestamp": int(time.time())
         }
     )
 

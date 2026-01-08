@@ -24,7 +24,7 @@ from app.models import (
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
 
-@router.post("/", response_model=DocumentResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=DocumentResponse, status_code=status.HTTP_200_OK)
 async def create_document(
     document: DocumentCreate,
     current_user: dict = Depends(get_current_active_user)

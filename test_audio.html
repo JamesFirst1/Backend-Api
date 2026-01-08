@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>测试音频播放</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .audio-container {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        h3 {
+            margin-top: 0;
+        }
+        audio {
+            width: 100%;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>音频文件测试</h1>
+    
+    <div class="audio-container">
+        <h3>用户录音 (WebM)</h3>
+        <p>文件: user_20260108_000942_69ec7b46.webm</p>
+        <audio controls>
+            <source src="http://localhost:8000/api/uploads/audio/user_20260108_000942_69ec7b46.webm" type="audio/webm">
+            Your browser does not support the audio element.
+        </audio>
+    </div>
+    
+    <div class="audio-container">
+        <h3>AI语音 (MP3)</h3>
+        <p>文件: tts_20260108_000953_a073e950.mp3</p>
+        <audio controls>
+            <source src="http://localhost:8000/api/uploads/audio/tts_20260108_000953_a073e950.mp3" type="audio/mpeg">
+            Your browser does not support the audio element.
+        </audio>
+    </div>
+    
+    <div class="audio-container">
+        <h3>调试信息</h3>
+        <button onclick="testAudio()">测试音频格式支持</button>
+        <pre id="debugInfo"></pre>
+    </div>
+    
+    <script>
+        function testAudio() {
+            const audio = document.createElement('audio');
+            const formats = [
+                { type: 'audio/webm', codec: 'audio/webm; codecs="opus"' },
+                { type: 'audio/webm', codec: 'audio/webm; codecs="vorbis"' },
+                { type: 'audio/mpeg', codec: 'audio/mpeg' },
+                { type: 'audio/ogg', codec: 'audio/ogg; codecs="vorbis"' },
+            ];
+            
+            let result = '浏览器支持的音频格式:\n\n';
+            formats.forEach(format => {
+                const support = audio.canPlayType(format.codec);
+                result += `${format.codec}: ${support || '不支持'}\n`;
+            });
+            
+            document.getElementById('debugInfo').textContent = result;
+        }
+    </script>
+</body>
+</html>

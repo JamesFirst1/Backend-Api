@@ -22,59 +22,59 @@ class ConversationAIService:
     
     def __init__(self):
         # Intent detection prompt
-        self.intent_detection_prompt = """你是意图分类器。严格分析用户消息并返回JSON格式的意图。
+        self.intent_detection_prompt = """You are an intent classifier. Analyze user messages and return intent in JSON format.
 
-可能的意图类型:
-- save_memory: 用户明确表示想保存/记录记忆或照片
-  触发词: "保存照片", "保存记忆", "记录", "存一下", "想保存", "帮我记录"
+Possible intent types:
+- save_memory: User wants to save/record a memory or photo
+  Trigger words: "save photo", "save memory", "record", "store", "want to save", "help me record"
   
-- search_memory: 用户想查找/搜索/回顾已保存的记忆
-  触发词: "找照片", "搜索", "查找", "回顾", "看看", "show me", "帮我找", "有没有xxx的记忆", "想看", "查看"
+- search_memory: User wants to find/search/review saved memories
+  Trigger words: "find photo", "search", "look for", "review", "show me", "help me find", "any memories of", "want to see"
   
-- delete_memory: 用户想删除某个记忆
-  触发词: "删除", "去掉", "remove"
+- delete_memory: User wants to delete a memory
+  Trigger words: "delete", "remove", "get rid of"
   
-- edit_memory: 用户想修改某个记忆的内容
-  触发词: "修改", "改一下", "edit", "update记忆"
+- edit_memory: User wants to modify a memory
+  Trigger words: "edit", "modify", "change", "update memory"
   
-- update_name: 用户想修改自己的名字或昵称
-  触发词: "改名字", "叫我", "称呼我", "修改昵称"
+- update_name: User wants to change their name or nickname
+  Trigger words: "change name", "call me", "my name is", "update nickname"
   
-- update_avatar: 用户想修改头像
-  触发词: "换头像", "更新头像", "修改头像"
+- update_avatar: User wants to change avatar
+  Trigger words: "change avatar", "update avatar", "modify avatar"
   
-- update_password: 用户想修改密码
-  触发词: "修改密码", "换密码", "改密码"
+- update_password: User wants to change password
+  Trigger words: "change password", "update password", "modify password"
   
-- chat: 其他所有普通对话
+- chat: All other normal conversations
 
-分析用户消息，返回JSON: {"intent": "意图类型", "confidence": 0.9}
-只返回JSON，不要任何其他内容。"""
+Analyze the user message and return JSON: {\"intent\": \"intent_type\", \"confidence\": 0.9}
+Return ONLY JSON, no other content."""
 
         # Response generation prompts for different intents
         self.response_prompts = {
-            IntentType.CHAT: """你是 Heart Voice 的 AI 助手，一个温暖、善解人意的对话伙伴。
-用亲切的语气回复用户。保持简洁但有深度。""",
+            IntentType.CHAT: """You are Heart Voice's AI assistant, a warm and empathetic conversational companion.
+Respond to users in a kind and caring tone. Keep responses concise yet meaningful.""",
             
-            IntentType.SAVE_MEMORY: """用户想保存一个记忆。请温柔地引导他们上传照片。
-告诉他们可以上传一张想要保存为记忆的照片。""",
+            IntentType.SAVE_MEMORY: """User wants to save a memory. Gently guide them to upload a photo.
+Tell them they can upload a photo they'd like to save as a memory.""",
             
-            IntentType.ADD_DESCRIPTION: """用户已上传了照片。请温柔地询问他们关于这个记忆的描述。
-告诉他们可以用几句话描述这个记忆。""",
+            IntentType.ADD_DESCRIPTION: """User has uploaded a photo. Gently ask them to describe this memory.
+Tell them they can describe the memory in a few words.""",
             
-            IntentType.SEARCH_MEMORY: """用户想搜索记忆。根据搜索结果回复。
-如果找到记忆，描述找到的内容；如果没找到，温柔地告诉用户。""",
+            IntentType.SEARCH_MEMORY: """User wants to search memories. Respond based on search results.
+If memories are found, describe them; if not, gently inform the user.""",
             
-            IntentType.CONFIRM_DELETE: """用户表达了删除记忆的意图。请确认用户是否真的要删除。
-询问是只删除照片还是整个记忆。""",
+            IntentType.CONFIRM_DELETE: """User wants to delete a memory. Confirm if they really want to delete it.
+Ask whether they want to delete just the photo or the entire memory.""",
             
-            IntentType.EDIT_MEMORY: """用户想编辑记忆。询问他们想修改哪个部分：标题、描述还是日期。""",
+            IntentType.EDIT_MEMORY: """User wants to edit a memory. Ask which part they'd like to modify: title, description, or date.""",
             
-            IntentType.UPDATE_NAME: """用户想修改名字。告诉他们当前的名字，并询问新名字。""",
+            IntentType.UPDATE_NAME: """User wants to change their name. Tell them their current name and ask for the new one.""",
             
-            IntentType.UPDATE_AVATAR: """用户想修改头像。引导他们上传新的头像图片。""",
+            IntentType.UPDATE_AVATAR: """User wants to change avatar. Guide them to upload a new avatar image.""",
             
-            IntentType.UPDATE_PASSWORD: """用户想修改密码。引导他们输入新密码。"""
+            IntentType.UPDATE_PASSWORD: """User wants to change password. Guide them to enter a new password."""
         }
     
     async def process_message(
@@ -220,7 +220,7 @@ class ConversationAIService:
         timestamp: int
     ) -> Dict[str, Any]:
         """Handle normal chat conversation."""
-        user_name = user_context.get("name", "朋友") if user_context else "朋友"
+        user_name = user_context.get("name", "friend") if user_context else "friend"
         
         # Get conversation history
         history = await self._get_conversation_history(user_id, limit=10)
@@ -233,8 +233,8 @@ class ConversationAIService:
             pass
         
         # Generate response
-        system_prompt = f"""你是 Heart Voice 的 AI 助手，一个温暖、善解人意的对话伙伴。
-用户名字是 {user_name}。用亲切的语气回复。
+        system_prompt = f"""You are Heart Voice's AI assistant, a warm and empathetic conversational companion.
+The user's name is {user_name}. Respond in a kind and caring tone.
 {rag_context}"""
         
         messages = [{"role": "system", "content": system_prompt}]
@@ -283,7 +283,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.ADD_DESCRIPTION.value,
-                "content": "您的照片已经准备好了。当您准备好时，可以告诉我这个记忆的一些描述。",
+                "content": "Your photo is ready. Whenever you're ready, you can tell me about this memory.",
                 "meta": {
                     "memoryId": memory["memoryId"],
                     "imageUrl": image_url
@@ -302,7 +302,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.SAVE_MEMORY.value,
-                "content": "当然可以。请上传一张您想要保存为记忆的照片。",
+                "content": "Of course. Please upload a photo you'd like to save as a memory.",
                 "meta": {"needImage": True},
                 "timestamp": timestamp,
                 "type": "text",
@@ -337,7 +337,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.ADD_DESCRIPTION.value,
-                "content": "您的照片已经准备好了。当您准备好时，可以告诉我这个记忆的一些描述。",
+                "content": "Your photo is ready. Whenever you're ready, you can tell me about this memory.",
                 "meta": {
                     "memoryId": memory["memoryId"],
                     "imageUrl": image_url
@@ -368,7 +368,7 @@ class ConversationAIService:
                         "msgId": msg_id,
                         "sender": "ai",
                         "intent": IntentType.MEMORY_SAVED.value,
-                        "content": "这是一个美好的记忆。我已经为您保存好了，您可以随时回顾或编辑它。",
+                        "content": "This is a beautiful memory. I've saved it for you. You can review or edit it anytime.",
                         "meta": {
                             "memoryId": mem_id,
                             "imageUrl": updated.get("imageUrl") or img_url,
@@ -383,7 +383,14 @@ class ConversationAIService:
             # User confirmed/denied deletion
             mem_id = memory_id or state.get("memory_id")
             
-            if text.lower() in ["是", "yes", "确认", "确定", "删除"]:
+            # Check if user confirms (more flexible matching)
+            text_lower = text.lower()
+            confirm_keywords = ["是", "yes", "确认", "确定", "删除", "可以", "好"]
+            is_confirm = any(keyword in text_lower for keyword in confirm_keywords)
+            deny_keywords = ["不", "no", "取消", "算了", "保留"]
+            is_deny = any(keyword in text_lower for keyword in deny_keywords)
+            
+            if is_confirm and not is_deny:
                 if mem_id:
                     await memory_service.delete_memory(mem_id, user_id)
                     
@@ -391,7 +398,7 @@ class ConversationAIService:
                     "msgId": msg_id,
                     "sender": "ai",
                     "intent": IntentType.MEMORY_DELETED.value,
-                    "content": "好的，我已经为您删除了这个记忆。如果您愿意，以后可以再添加。",
+                    "content": "Alright, I've deleted that memory for you. You can always add new ones whenever you'd like.",
                     "meta": {"memoryId": mem_id},
                     "timestamp": timestamp,
                     "type": "text"
@@ -401,7 +408,7 @@ class ConversationAIService:
                     "msgId": msg_id,
                     "sender": "ai",
                     "intent": IntentType.CHAT.value,
-                    "content": "好的，我们保留这个记忆。还有什么我可以帮您的吗？",
+                    "content": "Okay, we'll keep this memory. Is there anything else I can help you with?",
                     "meta": {},
                     "timestamp": timestamp,
                     "type": "text"
@@ -421,7 +428,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.NAME_CHANGED.value,
-                "content": f"好的，我已经把您的名字更新为 {text}。如果需要，您随时可以再修改。",
+                "content": f"Perfect, I've updated your name to {text}. You can change it again anytime if needed.",
                 "meta": {"newName": text},
                 "timestamp": timestamp,
                 "type": "text"
@@ -442,7 +449,7 @@ class ConversationAIService:
                     "msgId": msg_id,
                     "sender": "ai",
                     "intent": IntentType.AVATAR_UPDATED.value,
-                    "content": "完成了。您的头像已经更新，随时可以再换。",
+                    "content": "All done. Your avatar has been updated. Feel free to change it anytime.",
                     "meta": {"avatarUrl": image_url},
                     "timestamp": timestamp,
                     "type": "text"
@@ -454,7 +461,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.CONFIRM_PASSWORD.value,
-                "content": "好的。再输入一次新密码确认。",
+                "content": "Okay. Please enter the new password again to confirm.",
                 "meta": {},
                 "timestamp": timestamp,
                 "type": "text",
@@ -497,7 +504,7 @@ class ConversationAIService:
                         "msgId": msg_id,
                         "sender": "ai",
                         "intent": IntentType.CHAT.value,
-                        "content": "抱歉，我没有找到匹配的记忆。请重新选择或输入数字。",
+                        "content": "Sorry, I couldn't find a matching memory. Please select again or enter a number.",
                         "meta": {},
                         "timestamp": timestamp,
                         "type": "text"
@@ -508,7 +515,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.EDIT_MEMORY.value,
-                "content": "好的。您想修改哪个部分：描述、标签还是日期？",
+                "content": "Okay. Which part would you like to modify: description, tags, or date?",
                 "meta": {
                     "memoryId": selected_memory_id,
                     "fields": ["description", "labels", "date"]
@@ -593,7 +600,7 @@ class ConversationAIService:
                         "msgId": msg_id,
                         "sender": "ai",
                         "intent": IntentType.MEMORY_UPDATED.value,
-                        "content": f"太好了。我已经帮您更新了{field}。",
+                        "content": f"Perfect. I've updated the {field} for you.",
                         "meta": {
                             "memoryId": mem_id,
                             "field": field,
@@ -607,7 +614,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.CHAT.value,
-                "content": "抱歉，更新失败了。请重试。",
+                "content": "Sorry, the update failed. Please try again.",
                 "meta": {},
                 "timestamp": timestamp,
                 "type": "text"
@@ -635,7 +642,7 @@ class ConversationAIService:
                     "msgId": msg_id,
                     "sender": "ai",
                     "intent": IntentType.PASSWORD_UPDATED.value,
-                    "content": "完美。您的密码已经安全更新了。如果忘记了，我会帮您找回。",
+                    "content": "Perfect. Your password has been securely updated. If you forget it, I'll help you recover it.",
                     "meta": {},
                     "timestamp": timestamp,
                     "type": "text"
@@ -645,7 +652,7 @@ class ConversationAIService:
                     "msgId": msg_id,
                     "sender": "ai",
                     "intent": IntentType.UPDATE_PASSWORD.value,
-                    "content": "两次密码不一致，请重新输入新密码。",
+                    "content": "The passwords don't match. Please enter the new password again.",
                     "meta": {},
                     "timestamp": timestamp,
                     "type": "text",
@@ -689,7 +696,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.CHAT.value,
-                "content": "抱歉，我没有找到相关的记忆。您可以尝试用其他关键词搜索，或者保存新的记忆。",
+                "content": "I'm sorry, I couldn't find any related memories. You can try searching with other keywords, or save new memories.",
                 "meta": {},
                 "timestamp": timestamp,
                 "type": "text"
@@ -704,11 +711,44 @@ class ConversationAIService:
         timestamp: int
     ) -> Dict[str, Any]:
         """Start delete memory flow."""
+        # If no memory_id provided, search for memories
+        if not memory_id:
+            memories = await memory_service.search_memories(user_id, text)
+            if memories:
+                memory_id = memories[0]["memoryId"]
+                return {
+                    "msgId": msg_id,
+                    "sender": "ai",
+                    "intent": IntentType.CONFIRM_DELETE.value,
+                    "content": f"Are you sure you want to delete this memory?\n\nDescription: {memories[0].get('description', 'No description')}",
+                    "meta": {
+                        "memoryId": memory_id,
+                        "imageUrl": memories[0].get("imageUrl"),
+                        "description": memories[0].get("description")
+                    },
+                    "timestamp": timestamp,
+                    "type": "text",
+                    "_state": {
+                        "pending_action": "confirm_delete",
+                        "memory_id": memory_id
+                    }
+                }
+            else:
+                return {
+                    "msgId": msg_id,
+                    "sender": "ai",
+                    "intent": IntentType.CHAT.value,
+                    "content": "I'm sorry, I couldn't find any related memories. You can tell me keywords from the memory, or search for memories first before deleting.",
+                    "meta": {},
+                    "timestamp": timestamp,
+                    "type": "text"
+                }
+        
         return {
             "msgId": msg_id,
             "sender": "ai",
             "intent": IntentType.CONFIRM_DELETE.value,
-            "content": "当然可以。您确定要删除这个记忆吗？",
+            "content": "Of course. Are you sure you want to delete this memory?",
             "meta": {
                 "memoryId": memory_id,
                 "options": ["photo", "memory"]
@@ -748,7 +788,7 @@ class ConversationAIService:
             
             # List recent memories for user to choose
             memory_list = "\n".join([
-                f"{i+1}. {mem.get('description', '无描述')[:30]}... (日期: {mem.get('date', '未知')})"
+                f"{i+1}. {mem.get('description', 'No description')[:30]}... (Date: {mem.get('date', 'Unknown')})"
                 for i, mem in enumerate(recent_memories)
             ])
             
@@ -756,7 +796,7 @@ class ConversationAIService:
                 "msgId": msg_id,
                 "sender": "ai",
                 "intent": IntentType.EDIT_MEMORY.value,
-                "content": f"请告诉我您想修改哪个记忆：\n\n{memory_list}\n\n您可以说数字（如：1）或描述关键词来选择。",
+                "content": f"Please tell me which memory you'd like to modify:\n\n{memory_list}\n\nYou can say a number (like: 1) or keywords from the description to select.",
                 "meta": {
                     "memories": [
                         {
@@ -780,7 +820,7 @@ class ConversationAIService:
             "msgId": msg_id,
             "sender": "ai",
             "intent": IntentType.EDIT_MEMORY.value,
-            "content": "当然可以。您想修改哪个部分：标题、描述还是日期？",
+            "content": "Of course. Which part would you like to modify: title, description, or date?",
             "meta": {
                 "memoryId": memory_id,
                 "fields": ["title", "description", "date"]
@@ -801,13 +841,13 @@ class ConversationAIService:
         timestamp: int
     ) -> Dict[str, Any]:
         """Start update name flow."""
-        current_name = user_context.get("name", "未设置") if user_context else "未设置"
+        current_name = user_context.get("name", "Not set") if user_context else "Not set"
         
         return {
             "msgId": msg_id,
             "sender": "ai",
             "intent": IntentType.UPDATE_NAME.value,
-            "content": f"当然可以。您当前的名字是 {current_name}。您想改成什么名字？",
+            "content": f"Of course. Your current name is {current_name}. What would you like to change it to?",
             "meta": {"currentName": current_name},
             "timestamp": timestamp,
             "type": "text",
@@ -825,7 +865,7 @@ class ConversationAIService:
             "msgId": msg_id,
             "sender": "ai",
             "intent": IntentType.UPDATE_AVATAR.value,
-            "content": "好的。准备好后，请从您的相册中选择一张照片。确认后我会更新您的头像。",
+            "content": "Okay. When you're ready, please select a photo from your gallery. Once confirmed, I'll update your avatar.",
             "meta": {},
             "timestamp": timestamp,
             "type": "text",
@@ -843,7 +883,7 @@ class ConversationAIService:
             "msgId": msg_id,
             "sender": "ai",
             "intent": IntentType.UPDATE_PASSWORD.value,
-            "content": "没问题。为了保护您的账户安全，我会一步步引导您。请输入新密码。",
+            "content": "No problem. To protect your account security, I'll guide you step by step. Please enter your new password.",
             "meta": {},
             "timestamp": timestamp,
             "type": "text",
